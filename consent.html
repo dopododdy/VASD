@@ -80,7 +80,7 @@ body::before {
 .container {
   width: 100%; height: 100%;
   max-width: 1366px;
-  /* 🛑 ตัดพื้นที่บน-ล่าง 5dvh เพื่อหนี Status bar และ Home indicator */
+  /* ตัดพื้นที่บน-ล่าง 5dvh เพื่อหนี Status bar และ Home indicator */
   padding: 5dvh 40px; 
   display: flex;
   flex-direction: column;
@@ -232,10 +232,9 @@ body::before {
   grid-template-columns: 1fr 1fr; 
   gap: 24px; 
   height: 100%; 
-  min-height: 0; /* สำคัญมาก ป้องกัน Grid ทะลุจอ */
+  min-height: 0;
 }
 
-/* คอลัมน์ซ้าย และ ขวา */
 .col-left, .col-right { 
   display: flex; 
   flex-direction: column; 
@@ -244,7 +243,6 @@ body::before {
   min-height: 0; 
 }
 
-/* การ์ดทั่วไป */
 .card {
   background: var(--surface); border: 2px solid var(--border);
   border-radius: var(--radius-xl); padding: 24px;
@@ -258,18 +256,16 @@ body::before {
   font-size: 24px; font-weight: 800; color: var(--teal-light);
   margin-bottom: 16px; display: flex; align-items: center; gap: 10px;
   border-bottom: 2px solid var(--border); padding-bottom: 12px;
-  flex-shrink: 0; /* ห้ามหัวข้อยุบตัว */
+  flex-shrink: 0;
   transition: color 0.3s;
 }
 [data-theme="light"] .card-title { color: var(--teal); }
 
-/* ข้อมูลเจ้าของ */
 .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .info-item { display: flex; flex-direction: column; gap: 4px; }
 .info-label { font-size: 16px; color: var(--text-dim); font-weight: 600; }
 .info-value { font-size: 22px; font-weight: 700; color: var(--text-heading); line-height: 1.3; transition: color 0.3s; }
 
-/* รายการสัตว์ (ทำให้ไถเลื่อนเฉพาะตรงนี้ได้ถ้าสัตว์เยอะ) */
 #dispAnimals { 
   flex: 1; overflow-y: auto; padding-right: 8px; 
 } 
@@ -288,7 +284,6 @@ body::before {
 .animal-svcs { font-size: 20px; color: var(--amber); font-weight: 700; }
 [data-theme="light"] .animal-svcs { color: #d97706; }
 
-/* กล่องข้อตกลง (ไถเลื่อนได้ถ้าจอกว้างไม่พอ) */
 .consent-box {
   background: rgba(245, 158, 11, 0.06); border: 2px solid rgba(245, 158, 11, 0.25);
   border-radius: var(--radius-xl); padding: 24px;
@@ -305,7 +300,6 @@ body::before {
 .consent-box strong { font-size: 20px; color: var(--amber); transition: color 0.3s; }
 [data-theme="light"] .consent-box strong { color: #d97706; }
 
-/* ปุ่มยอมรับ */
 .btn-accept {
   width: 100%; height: 76px;
   background: linear-gradient(135deg, var(--emerald), #059669);
@@ -314,7 +308,7 @@ body::before {
   cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 12px;
   box-shadow: 0 10px 30px rgba(16, 185, 129, 0.3);
   transition: transform 0.2s, background 0.2s, box-shadow 0.3s;
-  flex-shrink: 0; /* 🛑 ตรึงปุ่มไว้ ห้ามยุบ ห้ามหาย */
+  flex-shrink: 0;
 }
 .btn-accept:active { transform: scale(0.97); background: #059669; }
 
@@ -426,31 +420,41 @@ import { supabase } from "./js/supabase.js";
 const consentChannel = supabase.channel('vasd-consent-room');
 
 consentChannel
-  .on('broadcast', { event: 'request-consent' }, (payload) => {
-    const data = payload.payload;
-    showConsentForm(data);
+  .on('broadcast', { event: 'request-consent' }, (msg) => {
+    console.log('Raw broadcast msg:', msg);
+    const data = msg?.payload?.owner
+      ? msg.payload
+      : (msg?.payload?.payload?.owner ? msg.payload.payload : msg);
+    if (data && data.owner) {
+      showConsentForm(data);
+    }
   })
-  .subscribe();
+  .subscribe((status) => {
+    console.log('Consent channel status:', status);
+  });
 
 function showConsentForm(data) {
   document.getElementById("standbyScreen").style.display = "none";
   document.getElementById("successScreen").style.display = "none";
   document.getElementById("consentScreen").style.display = "grid"; 
-  
-  document.getElementById("dispName").textContent = data.owner.name;
-  document.getElementById("dispPhone").textContent = data.owner.phone;
-  document.getElementById("dispId").textContent = data.owner.idCard;
-  document.getElementById("dispAddress").textContent = data.owner.address;
-  document.getElementById("dispCount").textContent = data.animals.length;
+
+  const owner = data?.owner || {};
+  const animals = Array.isArray(data?.animals) ? data.animals : [];
+
+  document.getElementById("dispName").textContent = owner.name || "-";
+  document.getElementById("dispPhone").textContent = owner.phone || "-";
+  document.getElementById("dispId").textContent = owner.idCard || "-";
+  document.getElementById("dispAddress").textContent = owner.address || "-";
+  document.getElementById("dispCount").textContent = animals.length;
 
   const container = document.getElementById("dispAnimals");
   container.innerHTML = "";
-  data.animals.forEach(anim => {
-    const icon = anim.species === "แมว" ? "🐱" : "🐶";
-    const svcs = anim.services.join(", ");
+  animals.forEach(anim => {
+    const icon = (anim.species === "แมว" || anim.species === "ม") ? "🐱" : "🐶";
+    const svcs = Array.isArray(anim.services) ? anim.services.join(", ") : (anim.services || "");
     container.innerHTML += `
       <div class="animal-item">
-        <div class="animal-name">${icon} ${anim.name} <span class="animal-spc">${anim.sex}</span></div>
+        <div class="animal-name">${icon} ${anim.name || "-"} <span class="animal-spc">${anim.sex || ""}</span></div>
         <div class="animal-svcs">${svcs}</div>
       </div>
     `;
